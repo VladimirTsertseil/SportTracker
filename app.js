@@ -439,7 +439,10 @@ function saveFields(){
   persist();
 }
 function startClock(){if(started&&!finished)return;started=Date.now();finished=null;if(!timer)timer=setInterval(tick,250);persist()}
-function tick(){if(started)clock.textContent=fmt(((finished||Date.now())-started)/1000);if(restRun&&restEnd){const left=Math.max(0,(restEnd-Date.now())/1000);restSec=Math.ceil(left);rclock.textContent=fmtR(restSec);rlabel.textContent='Отдых '+fmtR(restSec).replace(/^00:/,'');if(left<=0){restRun=false;restEnd=null;restSec=0;rclock.textContent='00:00';rlabel.textContent='Отдых закончен';if(restControls)restControls.style.display='none';if(!signaled){signaled=true;status.textContent='Отдых закончен';playRestSound()}persist()}}}
+function tick(){if(started)clock.textContent=fmt(((finished||Date.now())-started)/1000);if(restRun&&restEnd){const left=Math.max(0,(restEnd-Date.now())/1000);restSec=Math.ceil(left);rclock.textContent=fmtR(restSec);rlabel.textContent='Отдых '+fmtR(restSec).replace(/^00:/,'');if(left<=0){restRun=false;restEnd=null;restSec=0;document.getElementById('restPushStatus')?.replaceChildren();rclock.textContent='00:00';rlabel.textContent='Отдых закончен';if(restControls)restControls.style.display='none';if(!signaled){signaled=true;status.textContent='Отдых закончен';playRestSound()}persist()}}}
+window.addEventListener('tracker-push-enabled',()=>{
+  if(restRun && restEnd>Date.now()) scheduleRestPush(restEnd);
+});
 function startRest(){restSec=120;restEnd=Date.now()+120000;
   scheduleRestPush(restEnd);restRun=true;signaled=false;if(restControls)restControls.style.display='flex';if(!timer)timer=setInterval(tick,250);tick();persist()}
 function adjust(d){if(!restRun||!restEnd)return;const now=Date.now();restEnd=Math.max(now,restEnd+d*1000);scheduleRestPush(restEnd>now?restEnd:null);tick();persist()}
@@ -1230,7 +1233,7 @@ async function enablePushFromClick(){
   await ensurePushSubscription(startedSub);
   localStorage.setItem(PUSH_PREF,'1');
   syncNotifyButton();
-  if(restRun && restEnd>Date.now()) scheduleRestPush(restEnd);
+  window.dispatchEvent(new Event('tracker-push-enabled'));
 }
 function syncNotifyButton(){
   const b=document.getElementById('notifyBtn');
@@ -1249,6 +1252,10 @@ function rememberRestPushJob(jobId){
 }
 function scheduleRestPush(deadline){
   const revision=++restPushRevision;
+  const label=document.getElementById('restPushStatus');
+  const show=msg=>{if(label && revision===restPushRevision)label.textContent=msg;};
+  const time=deadline?new Date(deadline).toLocaleTimeString('ru-RU',{hour12:false}):'';
+  show(deadline && localStorage.getItem(PUSH_PREF)==='1'?'Согласуем время с сервером…':'');
   restPushQueue=restPushQueue.then(async()=>{
     if(revision!==restPushRevision) return;
     const cfg=pushConfig();
@@ -1265,7 +1272,7 @@ function scheduleRestPush(deadline){
       && localStorage.getItem(PUSH_PREF)==='1'
       && 'Notification' in window && Notification.permission==='granted';
     if(!canSend() || !cfg.VAPID_PUBLIC_KEY) return;
-    const sub=await ensurePushSubscription();
+    const sub=pushSubscription || await ensurePushSubscription();
     if(!canSend()) return;
     const r=await fetch(backend+'/api/schedule',{
       method:'POST',keepalive:true,
@@ -1274,7 +1281,7 @@ function scheduleRestPush(deadline){
         subscription:sub,
         sendAt:new Date(deadline).toISOString(),
         title:'Отдых закончен',
-        body:'Пора начинать следующий подход.',
+        body:'Конец отдыха по таймеру · '+time,
         tag:'tracker116-rest'
       })
     });
@@ -1284,7 +1291,11 @@ function scheduleRestPush(deadline){
     // Keep an in-flight job's ID even if the timer changed while it was queued.
     // The latest queued operation will cancel that ID before replacing it.
     rememberRestPushJob(data.jobId);
-  }).catch(e=>console.warn('Rest push sync failed',e));
+    show('🔔 '+time+' · сервер принял');
+  }).catch(e=>{
+    show(deadline?'Сервер не подтвердил уведомление':'Отмена уведомления не подтверждена');
+    console.warn('Rest push sync failed',e);
+  });
   return restPushQueue;
 }
 function cancelRestPush(){return scheduleRestPush(null);}
@@ -1317,7 +1328,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 });
 
 // --- PWA update controls v1.3 ---
-const TRACKER_APP_VERSION = '2.3.7';
+const TRACKER_APP_VERSION = '2.3.8';
 
 async function forceTrackerUpdate() {
   const btn = document.getElementById('trackerUpdateBtn');
