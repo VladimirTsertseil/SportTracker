@@ -111,6 +111,17 @@ input,select{min-height:44px}.done{background:linear-gradient(90deg,#177fe6,#249
 .head-actions{display:flex;align-items:center;gap:8px;align-self:start;flex-shrink:0}
 .head-actions .plan-edit-btn{flex:0 0 42px;width:42px;height:42px;min-height:42px;display:grid;place-items:center;margin:0;padding:0}
 .head-actions .rest-wrap{margin:0}
+#previousExercise{margin:6px 0 9px;border-radius:12px;background:var(--bg);font-size:14px;overflow-wrap:anywhere}
+#previousExercise[hidden]{display:none}
+#previousExercise summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 12px;color:var(--muted)}
+#previousExercise summary::-webkit-details-marker{display:none}
+#previousExercise summary strong{margin-left:auto;text-align:right;color:var(--text);font-weight:600}
+#previousExercise summary:after{content:'';width:7px;height:7px;border:solid var(--accent);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 2px 4px 3px;flex-shrink:0}
+#previousExercise[open] summary:after{transform:rotate(225deg);margin-bottom:-4px}
+#previousBody{border-top:1px solid var(--border);padding:10px 12px;line-height:1.55}
+.previous-title,.previous-detail,.previous-note{color:var(--muted);font-size:13px}
+.previous-title{margin-bottom:5px}.previous-current{font-weight:650;color:#70c1ff}
+.previous-detail,.previous-note{margin-top:5px;white-space:pre-wrap}
 </style>
 
 <style>
@@ -168,6 +179,10 @@ button.disabled,button:disabled{opacity:.45;pointer-events:none}
   </div>
 </div>
 <div id="tabs" class="sets"></div>
+<details id="previousExercise" hidden>
+  <summary><span>В прошлый раз</span><strong id="previousResult"></strong></summary>
+  <div id="previousBody"></div>
+</details>
 <form id="setForm" class="form">
   <div class="grid2">
     <label><span id="weightLabel">Вес, кг</span><input id="weight" inputmode="decimal" placeholder="—"></label>
@@ -205,7 +220,7 @@ button.disabled,button:disabled{opacity:.45;pointer-events:none}
       <div id="cycleInfo">Цикл A → B → C → отдых</div>
       <button id="cycleRestComplete" class="hidden" type="button">Отметить день отдыха завершённым</button>
       <div id="version"></div>
-      <div id="appVersionLabel">v2.3.10</div>
+      <div id="appVersionLabel">v2.3.11</div>
     </div>
   </div>
 </div>
@@ -274,7 +289,7 @@ button.disabled,button:disabled{opacity:.45;pointer-events:none}
 <script src="program.js?v=20261022-program"></script>
 <script src="gym-program.js?v=20261111-gym-v1"></script>
 <script src="push-config.js?v=2.0"></script>
-<script src="app.js?v=2.3.10-rest-controls-20261215"></script>
+<script src="app.js?v=2.3.11-rest-controls-20261215"></script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'}).catch(()=>{}));}</script>
 
 
