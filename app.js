@@ -370,6 +370,7 @@ function syncLifecycleUI(){
 }
 
 function resetLiveWorkout(preserveRoutine=true){
+  cancelRestPush();
   const keepR=preserveRoutine?R:'C';
   S={A:mk('A'),B:mk('B'),C:mk('C')};
   R=keepR;
@@ -441,8 +442,8 @@ function startClock(){if(started&&!finished)return;started=Date.now();finished=n
 function tick(){if(started)clock.textContent=fmt(((finished||Date.now())-started)/1000);if(restRun&&restEnd){const left=Math.max(0,(restEnd-Date.now())/1000);restSec=Math.ceil(left);rclock.textContent=fmtR(restSec);rlabel.textContent='Отдых '+fmtR(restSec).replace(/^00:/,'');if(left<=0){restRun=false;restEnd=null;restSec=0;rclock.textContent='00:00';rlabel.textContent='Отдых закончен';if(restControls)restControls.style.display='none';if(!signaled){signaled=true;status.textContent='Отдых закончен';playRestSound()}persist()}}}
 function startRest(){restSec=120;restEnd=Date.now()+120000;
   scheduleRestPush(restEnd);restRun=true;signaled=false;if(restControls)restControls.style.display='flex';if(!timer)timer=setInterval(tick,250);tick();persist()}
-function adjust(d){if(!restRun||!restEnd)return;restEnd=Math.max(Date.now(),restEnd+d*1000);tick();persist()}
-function skip(){if(!restRun)return;restRun=false;restEnd=null;restSec=0;rclock.textContent='00:00';rlabel.textContent='Отдых закончен';if(restControls)restControls.style.display='none';persist()}
+function adjust(d){if(!restRun||!restEnd)return;const now=Date.now();restEnd=Math.max(now,restEnd+d*1000);scheduleRestPush(restEnd>now?restEnd:null);tick();persist()}
+function skip(){if(!restRun)return;cancelRestPush();restRun=false;restEnd=null;restSec=0;rclock.textContent='00:00';rlabel.textContent='Отдых закончен';if(restControls)restControls.style.display='none';persist()}
 function render(){const r=S[R],p=P[R][r.ex],item=r.items[r.ex],s=item.sets[r.set];root.querySelectorAll('[data-routine]').forEach(b=>b.classList.toggle('active',b.dataset.routine===R));meta.textContent=`${r.ex+1}/${P[R].length} · подход ${r.set+1}/${p.sets}`;name.textContent=p.name;plan.textContent=p.plan;warm.textContent=p.warm||'';warm.style.display=p.warm?'block':'none';const tipDetails=$('#tipDetails');if(tipDetails)tipDetails.hidden=!p.warm;repLabel.textContent=p.label||'Повторы';weightLabel.textContent=p.bodyweight?'Доп. вес, кг':'Вес, кг';tabs.innerHTML='';item.sets.forEach((st,i)=>{const b=document.createElement('button');b.type='button';b.className='setbtn'+(i===r.set?' active':'');b.textContent=(st.done?'✓':'')+(i+1);b.addEventListener('click',()=>{saveFields();r.set=i;r.edit=st.done;persist();render()});tabs.appendChild(b)});weight.value=(!IS_GYM&&p.unit==='divisions'&&s.weightUnit!=='kg')?'':(s.weight||'');weight.placeholder=(!IS_GYM&&p.unit==='divisions'&&s.weightUnit!=='kg')?'Введите кг':'—';reps.value=s.reps||'';rir.value=item.rir||'';tech.value=item.tech||'';note.value=item.note||'';done.textContent=r.edit?'Сохранить':'✓ Готово';$('#prev').disabled=r.ex===0;$('#next').disabled=r.ex===P[R].length-1;$('#prev').classList.toggle('disabled',r.ex===0);$('#next').classList.toggle('disabled',r.ex===P[R].length-1);tick();syncLifecycleUI();syncEditedBadge();renderWarmup();}
 $('#setForm').addEventListener('submit',e=>{e.preventDefault();unlockSound();const r=S[R],c=cur(),w=weight.value.trim().replace(',','.'),rp=reps.value.trim();if(w&&(!Number.isFinite(Number(w))||Number(w)<0)){status.textContent='Проверь вес';weight.focus();return}if(rp&&(!Number.isFinite(Number(rp))||Number(rp)<0)){status.textContent='Проверь значение';reps.focus();return}const keepLegacyCompleted=r.edit&&!IS_GYM&&c.p.unit==='divisions'&&c.set.weightUnit!=='kg'&&w==='';if(keepLegacyCompleted){c.set.weightUnit='divisions';}else{if(!IS_GYM&&c.p.unit==='divisions'){if(c.set.weightUnit!=='kg'&&c.set.weight!=='')c.set.legacyWeight=c.set.weight;c.set.weightUnit='kg';}c.set.weight=w;}c.set.reps=rp;c.item.rir=rir.value;c.item.tech=tech.value;c.item.note=note.value.trim();if(r.edit){c.set.done=true;r.edit=false;status.textContent='Подход сохранён';persist();render();return}if(!started||finished){status.textContent='Сначала нажми «Начать тренировку»';return}c.set.done=true;carryForwardSetValues(c.item,r.set,w,rp,c.set.weightUnit);startRest();if(r.set+1<c.item.sets.length){r.set++}status.textContent='Подход выполнен';persist();render()});
 root.querySelectorAll('[data-routine]').forEach(b=>b.addEventListener('click',()=>{
@@ -1137,7 +1138,11 @@ document.addEventListener('click',function(e){
 
 // --- Web Push v2.1: safe on/off and iOS re-subscription ---
 const PUSH_PREF='tracker116-push-enabled-v1';
+const REST_PUSH_JOB='tracker116-rest-push-job-v1';
 let currentRestPushJobId=null;
+try{currentRestPushJobId=localStorage.getItem(REST_PUSH_JOB)||null;}catch(e){}
+let restPushRevision=0;
+let restPushQueue=Promise.resolve();
 let pushRegistration=null;
 let pushSubscription=null;
 let pushToggleInFlight=false;
@@ -1179,7 +1184,6 @@ async function registerPushOnServer(sub){
     throw new Error('Не удалось связаться с сервером уведомлений. Проверь подключение к интернету и попробуй ещё раз.');
   }
   if(!r.ok) throw new Error('Сервер уведомлений отклонил подписку (HTTP '+r.status+').');
-  localStorage.setItem(PUSH_PREF,'1');
   return sub;
 }
 async function ensurePushSubscription(prestartedSubscription){
@@ -1224,7 +1228,9 @@ async function enablePushFromClick(){
   if(permission!=='granted') throw new Error('Разрешение на уведомления не получено. Проверь настройки уведомлений iOS.');
   // If the permission prompt was needed, normal registration can continue now.
   await ensurePushSubscription(startedSub);
+  localStorage.setItem(PUSH_PREF,'1');
   syncNotifyButton();
+  if(restRun && restEnd>Date.now()) scheduleRestPush(restEnd);
 }
 function syncNotifyButton(){
   const b=document.getElementById('notifyBtn');
@@ -1233,43 +1239,55 @@ function syncNotifyButton(){
   b.setAttribute('aria-pressed',enabled?'true':'false');
   b.textContent=enabled?'🔔 Уведомления ✓':'🔔 Уведомления';
 }
-async function scheduleRestPush(deadline){
-  if(localStorage.getItem(PUSH_PREF)!=='1') return;
-  if(!('Notification' in window)||Notification.permission!=='granted') return;
-  const cfg=pushConfig();
-  if(!cfg.BACKEND_URL || !cfg.VAPID_PUBLIC_KEY) return;
+function rememberRestPushJob(jobId){
+  // Keep the ID across a reload so a newly adjusted or skipped rest can cancel it.
+  currentRestPushJobId=jobId;
   try{
+    if(jobId) localStorage.setItem(REST_PUSH_JOB,jobId);
+    else localStorage.removeItem(REST_PUSH_JOB);
+  }catch(e){}
+}
+function scheduleRestPush(deadline){
+  const revision=++restPushRevision;
+  restPushQueue=restPushQueue.then(async()=>{
+    if(revision!==restPushRevision) return;
+    const cfg=pushConfig();
+    if(!cfg.BACKEND_URL) return;
+    const backend=cfg.BACKEND_URL.replace(/\/$/,'');
+    if(currentRestPushJobId){
+      const cancel=await fetch(backend+'/api/cancel/'+encodeURIComponent(currentRestPushJobId),{
+        method:'POST',keepalive:true
+      });
+      if(!cancel.ok && cancel.status!==404 && cancel.status!==410) throw new Error('Cancel failed: '+cancel.status);
+      rememberRestPushJob(null);
+    }
+    const canSend=()=>revision===restPushRevision && deadline>Date.now()
+      && localStorage.getItem(PUSH_PREF)==='1'
+      && 'Notification' in window && Notification.permission==='granted';
+    if(!canSend() || !cfg.VAPID_PUBLIC_KEY) return;
     const sub=await ensurePushSubscription();
-    await cancelRestPush();
-    if(deadline<=Date.now()) return;
-    const sendAt=new Date(deadline).toISOString();
-    const r=await fetch(cfg.BACKEND_URL.replace(/\/$/,'')+'/api/schedule',{
-      method:'POST',
+    if(!canSend()) return;
+    const r=await fetch(backend+'/api/schedule',{
+      method:'POST',keepalive:true,
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
         subscription:sub,
-        sendAt,
+        sendAt:new Date(deadline).toISOString(),
         title:'Отдых закончен',
         body:'Пора начинать следующий подход.',
         tag:'tracker116-rest'
       })
     });
-    if(!r.ok) throw new Error('Не удалось назначить push.');
+    if(!r.ok) throw new Error('Schedule failed: '+r.status);
     const data=await r.json();
-    currentRestPushJobId=data.jobId||null;
-  }catch(e){
-    console.warn('scheduleRestPush failed',e);
-  }
+    if(typeof data.jobId!=='string' || !data.jobId) throw new Error('Missing rest push job ID');
+    // Keep an in-flight job's ID even if the timer changed while it was queued.
+    // The latest queued operation will cancel that ID before replacing it.
+    rememberRestPushJob(data.jobId);
+  }).catch(e=>console.warn('Rest push sync failed',e));
+  return restPushQueue;
 }
-async function cancelRestPush(){
-  if(!currentRestPushJobId) return;
-  const cfg=pushConfig();
-  if(!cfg.BACKEND_URL){currentRestPushJobId=null;return;}
-  try{
-    await fetch(cfg.BACKEND_URL.replace(/\/$/,'')+'/api/cancel/'+encodeURIComponent(currentRestPushJobId),{method:'POST'});
-  }catch(e){}
-  currentRestPushJobId=null;
-}
+function cancelRestPush(){return scheduleRestPush(null);}
 
 window.addEventListener('DOMContentLoaded',()=>{
   const b=document.getElementById('notifyBtn');
@@ -1299,7 +1317,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 });
 
 // --- PWA update controls v1.3 ---
-const TRACKER_APP_VERSION = '2.3.2';
+const TRACKER_APP_VERSION = '2.3.7';
 
 async function forceTrackerUpdate() {
   const btn = document.getElementById('trackerUpdateBtn');
