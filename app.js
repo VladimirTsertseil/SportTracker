@@ -498,17 +498,21 @@ function skip(){if(!restRun)return;cancelRestPush();restRun=false;restEnd=null;r
 function previousExercise(p){
   const key=s=>String(s||'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
   let latest=null;
-  const entries=history();
-  if(!Array.isArray(entries))return null;
-  for(const entry of entries){
-    const exercises=entry?.data?.exercises;
-    if(!Array.isArray(exercises))continue;
-    const time=new Date(entry.data.finished||entry.date).getTime()||0;
-    if(latest && latest.time>=time)continue;
-    for(const ex of exercises){
-      if(!ex || key(ex.name)!==key(p.name) || !Array.isArray(ex.sets))continue;
-      const sets=ex.sets.map((s,i)=>({...s,set:Number(s?.set)||i+1})).filter(s=>s.done);
-      if(sets.length){latest={ex,sets,time};break}
+  // Only the exercise card reads both journals. Prefer the active one on ties.
+  const target=key(p.name);
+  for(const id of [PROGRAM_ID,IS_GYM?'116':'gym']){
+    const entries=readStoredJson(STORE_NAMES[id].history,[]);
+    if(!Array.isArray(entries))continue;
+    for(const entry of entries){
+      const exercises=entry?.data?.exercises;
+      if(!Array.isArray(exercises))continue;
+      const time=new Date(entry.data.finished||entry.date).getTime()||0;
+      if(latest && latest.time>=time)continue;
+      for(const ex of exercises){
+        if(!ex || key(ex.name)!==target || !Array.isArray(ex.sets))continue;
+        const sets=ex.sets.map((s,i)=>({...s,set:Number(s?.set)||i+1})).filter(s=>s.done);
+        if(sets.length){latest={ex,sets,time,id};break}
+      }
     }
   }
   return latest;
@@ -537,7 +541,7 @@ function renderPrevious(p,index){
     const el=document.createElement('div');el.className=cls;el.textContent=value;body.append(el);
   }
   const date=time?new Date(time).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}):'';
-  line([ex.name,date].filter(Boolean).join(' · '),'previous-title');
+  line([ex.name,date,last.id===PROGRAM_ID?null:(last.id==='gym'?'Фитнес-зал':'116 дней')].filter(Boolean).join(' · '),'previous-title');
   const groups=[];
   for(const s of sets){
     const value=previousValue(s,p),prev=groups[groups.length-1];
@@ -1457,7 +1461,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 });
 
 // --- PWA update controls v1.3 ---
-const TRACKER_APP_VERSION = '2.3.12';
+const TRACKER_APP_VERSION = '2.3.13';
 
 async function forceTrackerUpdate() {
   const btn = document.getElementById('trackerUpdateBtn');
