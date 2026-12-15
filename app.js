@@ -84,7 +84,6 @@ function alignStateToExercises(current){
   }
   return current;
 }
-useStoredStructure();
 
 
 // --- Audio overlay mode v1.6 ---
@@ -222,6 +221,55 @@ function load(){try{const x=JSON.parse(localStorage.getItem(STORAGE));if(!x)retu
 // Local plans are scoped to a central program version. The previous version's overrides remain untouched and exportable.
 const LEGACY_PLAN_OVERRIDES='tracker116-plan-overrides-v1';
 const PLAN_OVERRIDES=STORE_NAMES[PROGRAM_ID].overrides;
+// Plan version also namespaces personal A/C settings, so migrate B independently.
+const legUpgrade='tracker116-machine-b-v1';
+function activateMachineB(){
+  const next=window.PROGRAM_116.machineB;
+  if(!next)return false;
+  const keys=STORE_NAMES['116'];
+  try{
+  if(!IS_GYM && !localStorage.getItem(legUpgrade)){
+    const read=k=>JSON.parse(localStorage.getItem(k)||'null');
+    const session=read(keys.state),pending=read(keys.pending);
+    if(pending?.R==='B' || (session?.started && !session.finished &&
+       (session.R==='B'||session.S?.B?.items?.some(item=>item.sets?.some(s=>s.done)))))return false;
+    const structure=read(keys.structure),overrides=read(keys.overrides);
+    const backup=legUpgrade+'-backup';
+    if(!localStorage.getItem(backup))localStorage.setItem(backup,JSON.stringify({
+      exercises:structure?.routines?.B,targets:overrides?.B,session:session?.S?.B
+    }));
+    if(structure?.routines){
+      structure.routines.B=next.map((_,base)=>({base}));
+      localStorage.setItem(keys.structure,JSON.stringify(structure));
+    }
+    if(overrides?.B){
+      delete overrides.B;
+      localStorage.setItem(keys.overrides,JSON.stringify(overrides));
+    }
+    if(session?.S?.B){
+      delete session.S.B;
+      localStorage.setItem(keys.state,JSON.stringify(session));
+    }
+    localStorage.setItem(legUpgrade,'1');
+  }
+  }catch(error){
+    console.warn('Machine B migration deferred',error);
+    return false;
+  }
+  BASE_CATALOGUES['116'].B=next;
+  ORIGINAL_WARMUP_PLANS.B={
+    duration:'10–12 мин',dynamicTime:'4 мин',
+    dynamic:[...GYM_WARMUP_PLANS.B.dynamic],
+    ramps:[
+      ['Гакк-приседания','Без блинов 6–8 раз в комфортной амплитуде. Оцени сопротивление платформы.'],
+      ['Жим ногами 45°','На знакомом тренажёре 40 кг × 8 → 60 кг × 5. На новом начни с пустой платформы.'],
+      ['Сгибание и разгибание ног','Перед каждым упражнением 8 лёгких повторений. Подбери вес по запасу повторов.']
+    ]
+  };
+  return true;
+}
+let machineBReady=activateMachineB();
+useStoredStructure();
 applyOverrideToProgram();
 let state=alignStateToExercises(load()),S=state.S,R=state.R,started=state.started,finished=state.finished,restEnd=state.restEnd;
 // Отметки A/B/C относятся только к текущей сессии (started — её идентификатор).
@@ -549,7 +597,7 @@ function makeSummary(){
     const item=r.items[ei],d=item.sets.map((s,i)=>({s,i})).filter(x=>x.s.done);
     if(!d.length)return;
     out.push(p.name);
-    out.push(d.map(({s,i})=>{total++;if(p.bodyweight)return`${i+1}) свой вес${s.weight!==''?' + '+s.weight+' кг':''} × ${s.reps||'—'}`;if(s.weight!==''&&s.reps!=='')return`${i+1}) ${s.weight} ${(s.weightUnit==='divisions'||(p.unit==='divisions'&&s.weightUnit!=='kg'))?'делений':'кг'} × ${s.reps}`;return`${i+1}) ${s.reps||'—'}`}).join(' · '));
+    out.push(d.map(({s,i})=>{total++;if(p.label?.startsWith("Секунды"))return`${i+1}) ${s.reps||"—"} с на сторону`;if(p.bodyweight)return`${i+1}) свой вес${s.weight!==''?' + '+s.weight+' кг':''} × ${s.reps||'—'}`;if(s.weight!==''&&s.reps!=='')return`${i+1}) ${s.weight} ${(s.weightUnit==='divisions'||(p.unit==='divisions'&&s.weightUnit!=='kg'))?'делений':'кг'} × ${s.reps}`;return`${i+1}) ${s.reps||'—'}`}).join(' · '));
     const details=[];
     if(item.rir)details.push(`RIR последнего: ${item.rir}`);
     if(item.tech)details.push(`техника: ${item.tech}`);
@@ -677,6 +725,11 @@ $('#makeSummary').addEventListener('click',()=>{
   const text=makeSummary();
   summary.value=text;summaryPanel.classList.remove('hidden');storeHistory(text);refreshPrevious();
   pendingFinish=null;try{localStorage.removeItem(PENDING)}catch(e){}
+  if(!IS_GYM && !machineBReady && activateMachineB()){
+    machineBReady=true;
+    P.B=projectCatalogue('116',null).B;
+    S.B=mk('B');persist();render();
+  }
   finalPanel.classList.add('hidden');
   $('#difficulty').value='';$('#hardest').value='';$('#pain').value='';
   status.textContent='Сводка сохранена в истории · трекер готов к новой тренировке';
@@ -1404,7 +1457,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 });
 
 // --- PWA update controls v1.3 ---
-const TRACKER_APP_VERSION = '2.3.11';
+const TRACKER_APP_VERSION = '2.3.12';
 
 async function forceTrackerUpdate() {
   const btn = document.getElementById('trackerUpdateBtn');
