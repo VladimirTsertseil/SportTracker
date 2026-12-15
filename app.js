@@ -1250,7 +1250,30 @@ function rememberRestPushJob(jobId){
     else localStorage.removeItem(REST_PUSH_JOB);
   }catch(e){}
 }
+let restClockSample=null;
+async function syncRestClock(){
+  const url=pushConfig().BACKEND_URL;
+  if(!url || localStorage.getItem(PUSH_PREF)!=='1') return;
+  const start=Date.now();
+  try{
+    const response=await fetch(url.replace(/\/$/,'')+'/health',{cache:'no-store'});
+    const {serverNow}=await response.json();
+    const end=Date.now();
+    if(response.ok && Number.isFinite(serverNow) && end>=start && end-start<2000){
+      restClockSample={at:end,offset:Math.round(serverNow-(start+end)/2)};
+    }
+  }catch{}
+}
+window.addEventListener('tracker-push-enabled',syncRestClock);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncRestClock()});
+window.addEventListener('load',syncRestClock);
+function restClockFields(deadline){
+  const now=Date.now();
+  const valid=restClockSample && now>=restClockSample.at && now-restClockSample.at<600000;
+  return {remainingMs:deadline-now,clockOffsetMs:valid?restClockSample.offset:null};
+}
 function scheduleRestPush(deadline){
+  if(deadline && (!restClockSample || Date.now()-restClockSample.at>300000)) syncRestClock();
   const revision=++restPushRevision;
   restPushQueue=restPushQueue.then(async()=>{
     if(revision!==restPushRevision) return;
@@ -1276,6 +1299,7 @@ function scheduleRestPush(deadline){
       body:JSON.stringify({
         subscription:sub,
         sendAt:new Date(deadline).toISOString(),
+        ...restClockFields(deadline),
         title:'Отдых закончен',
         body:'Пора начинать следующий подход.',
         tag:'tracker116-rest'
@@ -1322,7 +1346,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 });
 
 // --- PWA update controls v1.3 ---
-const TRACKER_APP_VERSION = '2.3.9';
+const TRACKER_APP_VERSION = '2.3.10';
 
 async function forceTrackerUpdate() {
   const btn = document.getElementById('trackerUpdateBtn');
@@ -1373,7 +1397,23 @@ window.addEventListener('DOMContentLoaded',()=>{
 
 window.addEventListener('DOMContentLoaded',()=>{
   const v=document.getElementById('appVersionLabel');
-  if(v)v.textContent='v'+TRACKER_APP_VERSION;
+  if(v){
+    v.textContent='v'+TRACKER_APP_VERSION;
+    v.style.cursor='pointer';
+    v.addEventListener('click',async()=>{
+      try{
+        const res=await caches.match(new URL('./rest-push-diagnostic',location.href));
+        if(!res){alert('Пока нет данных о полученных уведомлениях.');return;}
+        const d=await res.json();
+        const sec=ms=>(ms/1000).toFixed(1)+' с';
+        alert(['Последний push · '+new Date(d.received).toLocaleTimeString('ru-RU'),
+          d.mode==='sync'?'Поправка часов '+sec(d.offset):d.mode==='relative'?'По остатку времени':'Без синхронизации',
+          'Задержка таймера Cloudflare '+sec(d.alarm),
+          'Получен на телефоне относительно конца отдыха '+sec(d.received-d.end)
+        ].join('\n'));
+      }catch{alert('Диагностика недоступна.');}
+    });
+  }
   const b=document.getElementById('trackerUpdateBtn');
   if(b)b.addEventListener('click',forceTrackerUpdate);
 });
