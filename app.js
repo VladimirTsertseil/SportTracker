@@ -447,7 +447,65 @@ function startRest(){restSec=120;restEnd=Date.now()+120000;
   scheduleRestPush(restEnd);restRun=true;signaled=false;if(restControls)restControls.style.display='flex';if(!timer)timer=setInterval(tick,250);tick();persist()}
 function adjust(d){if(!restRun||!restEnd)return;const now=Date.now();restEnd=Math.max(now,restEnd+d*1000);scheduleRestPush(restEnd>now?restEnd:null);tick();persist()}
 function skip(){if(!restRun)return;cancelRestPush();restRun=false;restEnd=null;restSec=0;rclock.textContent='00:00';rlabel.textContent='Отдых закончен';if(restControls)restControls.style.display='none';persist()}
-function render(){const r=S[R],p=P[R][r.ex],item=r.items[r.ex],s=item.sets[r.set];root.querySelectorAll('[data-routine]').forEach(b=>b.classList.toggle('active',b.dataset.routine===R));meta.textContent=`${r.ex+1}/${P[R].length} · подход ${r.set+1}/${p.sets}`;name.textContent=p.name;plan.textContent=p.plan;warm.textContent=p.warm||'';warm.style.display=p.warm?'block':'none';const tipDetails=$('#tipDetails');if(tipDetails)tipDetails.hidden=!p.warm;repLabel.textContent=p.label||'Повторы';weightLabel.textContent=p.bodyweight?'Доп. вес, кг':'Вес, кг';tabs.innerHTML='';item.sets.forEach((st,i)=>{const b=document.createElement('button');b.type='button';b.className='setbtn'+(i===r.set?' active':'');b.textContent=(st.done?'✓':'')+(i+1);b.addEventListener('click',()=>{saveFields();r.set=i;r.edit=st.done;persist();render()});tabs.appendChild(b)});weight.value=(!IS_GYM&&p.unit==='divisions'&&s.weightUnit!=='kg')?'':(s.weight||'');weight.placeholder=(!IS_GYM&&p.unit==='divisions'&&s.weightUnit!=='kg')?'Введите кг':'—';reps.value=s.reps||'';rir.value=item.rir||'';tech.value=item.tech||'';note.value=item.note||'';done.textContent=r.edit?'Сохранить':'✓ Готово';$('#prev').disabled=r.ex===0;$('#next').disabled=r.ex===P[R].length-1;$('#prev').classList.toggle('disabled',r.ex===0);$('#next').classList.toggle('disabled',r.ex===P[R].length-1);tick();syncLifecycleUI();syncEditedBadge();renderWarmup();}
+function previousExercise(p){
+  const key=s=>String(s||'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
+  let latest=null;
+  const entries=history();
+  if(!Array.isArray(entries))return null;
+  for(const entry of entries){
+    const exercises=entry?.data?.exercises;
+    if(!Array.isArray(exercises))continue;
+    const time=new Date(entry.data.finished||entry.date).getTime()||0;
+    if(latest && latest.time>=time)continue;
+    for(const ex of exercises){
+      if(!ex || key(ex.name)!==key(p.name) || !Array.isArray(ex.sets))continue;
+      const sets=ex.sets.map((s,i)=>({...s,set:Number(s?.set)||i+1})).filter(s=>s.done);
+      if(sets.length){latest={ex,sets,time};break}
+    }
+  }
+  return latest;
+}
+function previousValue(s,p){
+  const number=v=>String(v??'').trim().replace('.',',');
+  const w=number(s.weight),reps=number(s.reps);
+  const own=s.bodyweight??p.bodyweight;
+  const unit=(s.unit||s.weightUnit||p.unit)==='divisions'?' дел.':' кг';
+  const load=own?'Свой вес'+(Number(s.weight)>0?' + '+w+' кг':''):w?w+unit:'';
+  const suffix=/секунд/i.test(p.label||'')?' с':load?'':' повт.';
+  return (load?load+' × ':'')+(reps?reps+suffix:'—');
+}
+function renderPrevious(p,index){
+  const box=$('#previousExercise'),last=previousExercise(p);
+  const key=JSON.stringify([R,S[R].ex,p.name,last?.time]);
+  if(box.dataset.key!==key)box.open=false;
+  box.dataset.key=key;
+  box.hidden=!last;
+  if(!last)return;
+  const {ex,sets,time}=last,selected=sets.find(s=>s.set===index+1);
+  $('#previousResult').textContent=selected?previousValue(selected,p):'Нет подхода №'+(index+1);
+  const body=$('#previousBody');
+  body.replaceChildren();
+  function line(value,cls=''){
+    const el=document.createElement('div');el.className=cls;el.textContent=value;body.append(el);
+  }
+  const date=time?new Date(time).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}):'';
+  line([ex.name,date].filter(Boolean).join(' · '),'previous-title');
+  const groups=[];
+  for(const s of sets){
+    const value=previousValue(s,p),prev=groups[groups.length-1];
+    if(prev && prev.value===value && prev.end+1===s.set)prev.end=s.set;
+    else groups.push({start:s.set,end:s.set,value});
+  }
+  for(const g of groups){
+    const range=g.start===g.end?'Подход '+g.start:'Подходы '+g.start+'–'+g.end;
+    line(range+' · '+g.value,index+1>=g.start && index+1<=g.end?'previous-current':'');
+  }
+  const details=[ex.rir!=='' && ex.rir!=null?'RIR последнего · '+ex.rir:'',ex.technique?'Техника · '+ex.technique:''].filter(Boolean);
+  if(details.length)line(details.join('   '),'previous-detail');
+  if(ex.note)line(ex.note,'previous-note');
+}
+function refreshPrevious(){const {r,p}=cur();renderPrevious(p,r.set)}
+function render(){const r=S[R],p=P[R][r.ex],item=r.items[r.ex],s=item.sets[r.set];root.querySelectorAll('[data-routine]').forEach(b=>b.classList.toggle('active',b.dataset.routine===R));meta.textContent=`${r.ex+1}/${P[R].length} · подход ${r.set+1}/${p.sets}`;name.textContent=p.name;renderPrevious(p,r.set);plan.textContent=p.plan;warm.textContent=p.warm||'';warm.style.display=p.warm?'block':'none';const tipDetails=$('#tipDetails');if(tipDetails)tipDetails.hidden=!p.warm;repLabel.textContent=p.label||'Повторы';weightLabel.textContent=p.bodyweight?'Доп. вес, кг':'Вес, кг';tabs.innerHTML='';item.sets.forEach((st,i)=>{const b=document.createElement('button');b.type='button';b.className='setbtn'+(i===r.set?' active':'');b.textContent=(st.done?'✓':'')+(i+1);b.addEventListener('click',()=>{saveFields();r.set=i;r.edit=st.done;persist();render()});tabs.appendChild(b)});weight.value=(!IS_GYM&&p.unit==='divisions'&&s.weightUnit!=='kg')?'':(s.weight||'');weight.placeholder=(!IS_GYM&&p.unit==='divisions'&&s.weightUnit!=='kg')?'Введите кг':'—';reps.value=s.reps||'';rir.value=item.rir||'';tech.value=item.tech||'';note.value=item.note||'';done.textContent=r.edit?'Сохранить':'✓ Готово';$('#prev').disabled=r.ex===0;$('#next').disabled=r.ex===P[R].length-1;$('#prev').classList.toggle('disabled',r.ex===0);$('#next').classList.toggle('disabled',r.ex===P[R].length-1);tick();syncLifecycleUI();syncEditedBadge();renderWarmup();}
 $('#setForm').addEventListener('submit',e=>{e.preventDefault();unlockSound();const r=S[R],c=cur(),w=weight.value.trim().replace(',','.'),rp=reps.value.trim();if(w&&(!Number.isFinite(Number(w))||Number(w)<0)){status.textContent='Проверь вес';weight.focus();return}if(rp&&(!Number.isFinite(Number(rp))||Number(rp)<0)){status.textContent='Проверь значение';reps.focus();return}const keepLegacyCompleted=r.edit&&!IS_GYM&&c.p.unit==='divisions'&&c.set.weightUnit!=='kg'&&w==='';if(keepLegacyCompleted){c.set.weightUnit='divisions';}else{if(!IS_GYM&&c.p.unit==='divisions'){if(c.set.weightUnit!=='kg'&&c.set.weight!=='')c.set.legacyWeight=c.set.weight;c.set.weightUnit='kg';}c.set.weight=w;}c.set.reps=rp;c.item.rir=rir.value;c.item.tech=tech.value;c.item.note=note.value.trim();if(r.edit){c.set.done=true;r.edit=false;status.textContent='Подход сохранён';persist();render();return}if(!started||finished){status.textContent='Сначала нажми «Начать тренировку»';return}c.set.done=true;carryForwardSetValues(c.item,r.set,w,rp,c.set.weightUnit);startRest();if(r.set+1<c.item.sets.length){r.set++}status.textContent='Подход выполнен';persist();render()});
 root.querySelectorAll('[data-routine]').forEach(b=>b.addEventListener('click',()=>{
   const nextR=b.dataset.routine;
@@ -571,7 +629,7 @@ function storeHistory(text){
 function deleteHistoryItem(id){
   const h=history().filter(x=>x.id!==id);
   localStorage.setItem(HISTORY,JSON.stringify(h));
-  renderHistory();
+  renderHistory();refreshPrevious();
   syncCycleStatus();
   status.textContent='Запись удалена из истории';
 }
@@ -617,7 +675,7 @@ function exportHistory(){
 
 $('#makeSummary').addEventListener('click',()=>{
   const text=makeSummary();
-  summary.value=text;summaryPanel.classList.remove('hidden');storeHistory(text);
+  summary.value=text;summaryPanel.classList.remove('hidden');storeHistory(text);refreshPrevious();
   pendingFinish=null;try{localStorage.removeItem(PENDING)}catch(e){}
   finalPanel.classList.add('hidden');
   $('#difficulty').value='';$('#hardest').value='';$('#pain').value='';
@@ -1346,7 +1404,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 });
 
 // --- PWA update controls v1.3 ---
-const TRACKER_APP_VERSION = '2.3.10';
+const TRACKER_APP_VERSION = '2.3.11';
 
 async function forceTrackerUpdate() {
   const btn = document.getElementById('trackerUpdateBtn');
