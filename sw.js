@@ -1,9 +1,9 @@
-const CACHE = 'sporttracker-v2.3.13-rest-controls-20261215';
+const CACHE = 'sporttracker-v2.4.0-rest-controls-20261215';
 const ASSETS = [
   './',
   './index.html',
   './app.js',
-  './app.js?v=2.3.13-rest-controls-20261215',
+  './app.js?v=2.4.0-rest-controls-20261215',
   './program.js?v=20261215-machine-b',
   './gym-program.js?v=20261111-gym-v1',
   './gym-program.js',
