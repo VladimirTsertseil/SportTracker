@@ -1,9 +1,9 @@
-const CACHE = 'sporttracker-v2.3.9-rest-controls-20261215';
+const CACHE = 'sporttracker-v2.3.10-rest-controls-20261215';
 const ASSETS = [
   './',
   './index.html',
   './app.js',
-  './app.js?v=2.3.9-rest-controls-20261215',
+  './app.js?v=2.3.10-rest-controls-20261215',
   './program.js?v=20261022-program',
   './gym-program.js?v=20261111-gym-v1',
   './gym-program.js',
@@ -31,7 +31,7 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const req = event.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || new URL(req.url).origin!==self.location.origin) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(
@@ -74,7 +74,16 @@ self.addEventListener('push', event => {
     badge: './icon-192.png',
     data: { url: './' }
   };
-  event.waitUntil(self.registration.showNotification(title, options));
+  const received=Date.now();
+  const shown=self.registration.showNotification(title, options);
+  const t=data.timing;
+  if(t && Number.isFinite(t.end) && Number.isFinite(t.alarm)){
+    event.waitUntil(caches.open(CACHE).then(cache=>cache.put(
+      new URL('./rest-push-diagnostic',self.registration.scope).href,
+      new Response(JSON.stringify({received,end:t.end,alarm:t.alarm,offset:t.offset,mode:t.mode}))
+    )).catch(()=>{}));
+  }
+  event.waitUntil(shown);
 });
 
 self.addEventListener('notificationclick', event => {
