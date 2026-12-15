@@ -440,7 +440,7 @@ function saveFields(){
 function startClock(){if(started&&!finished)return;started=Date.now();finished=null;if(!timer)timer=setInterval(tick,250);persist()}
 function tick(){if(started)clock.textContent=fmt(((finished||Date.now())-started)/1000);if(restRun&&restEnd){const left=Math.max(0,(restEnd-Date.now())/1000);restSec=Math.ceil(left);rclock.textContent=fmtR(restSec);rlabel.textContent='Отдых '+fmtR(restSec).replace(/^00:/,'');if(left<=0){restRun=false;restEnd=null;restSec=0;rclock.textContent='00:00';rlabel.textContent='Отдых закончен';if(restControls)restControls.style.display='none';if(!signaled){signaled=true;status.textContent='Отдых закончен';playRestSound()}persist()}}}
 function startRest(){restSec=120;restEnd=Date.now()+120000;
-  scheduleRestPush(Math.max(1,Math.round((restEnd-Date.now())/1000)));restRun=true;signaled=false;if(restControls)restControls.style.display='flex';if(!timer)timer=setInterval(tick,250);tick();persist()}
+  scheduleRestPush(restEnd);restRun=true;signaled=false;if(restControls)restControls.style.display='flex';if(!timer)timer=setInterval(tick,250);tick();persist()}
 function adjust(d){if(!restRun||!restEnd)return;restEnd=Math.max(Date.now(),restEnd+d*1000);tick();persist()}
 function skip(){if(!restRun)return;restRun=false;restEnd=null;restSec=0;rclock.textContent='00:00';rlabel.textContent='Отдых закончен';if(restControls)restControls.style.display='none';persist()}
 function render(){const r=S[R],p=P[R][r.ex],item=r.items[r.ex],s=item.sets[r.set];root.querySelectorAll('[data-routine]').forEach(b=>b.classList.toggle('active',b.dataset.routine===R));meta.textContent=`${r.ex+1}/${P[R].length} · подход ${r.set+1}/${p.sets}`;name.textContent=p.name;plan.textContent=p.plan;warm.textContent=p.warm||'';warm.style.display=p.warm?'block':'none';const tipDetails=$('#tipDetails');if(tipDetails)tipDetails.hidden=!p.warm;repLabel.textContent=p.label||'Повторы';weightLabel.textContent=p.bodyweight?'Доп. вес, кг':'Вес, кг';tabs.innerHTML='';item.sets.forEach((st,i)=>{const b=document.createElement('button');b.type='button';b.className='setbtn'+(i===r.set?' active':'');b.textContent=(st.done?'✓':'')+(i+1);b.addEventListener('click',()=>{saveFields();r.set=i;r.edit=st.done;persist();render()});tabs.appendChild(b)});weight.value=(!IS_GYM&&p.unit==='divisions'&&s.weightUnit!=='kg')?'':(s.weight||'');weight.placeholder=(!IS_GYM&&p.unit==='divisions'&&s.weightUnit!=='kg')?'Введите кг':'—';reps.value=s.reps||'';rir.value=item.rir||'';tech.value=item.tech||'';note.value=item.note||'';done.textContent=r.edit?'Сохранить':'✓ Готово';$('#prev').disabled=r.ex===0;$('#next').disabled=r.ex===P[R].length-1;$('#prev').classList.toggle('disabled',r.ex===0);$('#next').classList.toggle('disabled',r.ex===P[R].length-1);tick();syncLifecycleUI();syncEditedBadge();renderWarmup();}
@@ -1233,7 +1233,7 @@ function syncNotifyButton(){
   b.setAttribute('aria-pressed',enabled?'true':'false');
   b.textContent=enabled?'🔔 Уведомления ✓':'🔔 Уведомления';
 }
-async function scheduleRestPush(seconds){
+async function scheduleRestPush(deadline){
   if(localStorage.getItem(PUSH_PREF)!=='1') return;
   if(!('Notification' in window)||Notification.permission!=='granted') return;
   const cfg=pushConfig();
@@ -1241,7 +1241,8 @@ async function scheduleRestPush(seconds){
   try{
     const sub=await ensurePushSubscription();
     await cancelRestPush();
-    const sendAt=new Date(Date.now()+Math.max(1,seconds)*1000).toISOString();
+    if(deadline<=Date.now()) return;
+    const sendAt=new Date(deadline).toISOString();
     const r=await fetch(cfg.BACKEND_URL.replace(/\/$/,'')+'/api/schedule',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
