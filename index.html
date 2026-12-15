@@ -178,7 +178,6 @@ button.disabled,button:disabled{opacity:.45;pointer-events:none}
 <div class="metric"><span>RIR последнего</span><select id="rir"><option value="">—</option><option>0</option><option>0–1</option><option>1</option><option>1–2</option><option>2</option><option>2–3</option><option>3</option><option>3–4</option><option>4+</option></select></div>
 <div class="note-row"><select id="tech"><option value="">Техника —</option><option value="хорошая">Техника: хорошая</option><option value="нормальная">Техника: нормальная</option><option value="неуверенная">Техника: неуверенная</option></select><input id="note" placeholder="Ощущения / боль"></div>
 <div class="rest-row"><div id="restLabel" class="rest-label">Отдых 2:00</div><div id="restControls" style="display:none;gap:8px;align-items:center"><button id="minus" type="button">−30</button><button id="plus" type="button">+30</button><button id="skip" type="button">Пропуск</button></div></div>
-<small role="status" id="restPushStatus"></small>
 </section>
 <div class="nav"><button id="prev" type="button">← Назад</button><button id="finish" class="finish" type="button">Завершить</button><button id="next" type="button">Далее →</button></div>
 <section id="finalPanel" class="panel hidden"><div style="font-weight:700;margin-bottom:7px">Финиш тренировки</div><div class="grid2"><label>Тяжесть /10<input id="difficulty" inputmode="numeric" placeholder="например 7"></label><label>Самое тяжёлое<input id="hardest" placeholder="упражнение"></label></div><label style="display:block;margin-top:6px">Общий дискомфорт / боль<input id="pain" placeholder="нет / где и что"></label><button id="makeSummary" class="done" type="button">Сформировать сводку</button></section>
@@ -206,7 +205,7 @@ button.disabled,button:disabled{opacity:.45;pointer-events:none}
       <div id="cycleInfo">Цикл A → B → C → отдых</div>
       <button id="cycleRestComplete" class="hidden" type="button">Отметить день отдыха завершённым</button>
       <div id="version"></div>
-      <div id="appVersionLabel">v2.3.4</div>
+      <div id="appVersionLabel">v2.3.9</div>
     </div>
   </div>
 </div>
@@ -275,7 +274,7 @@ button.disabled,button:disabled{opacity:.45;pointer-events:none}
 <script src="program.js?v=20261022-program"></script>
 <script src="gym-program.js?v=20261111-gym-v1"></script>
 <script src="push-config.js?v=2.0"></script>
-<script src="app.js?v=2.3.8-rest-controls-20261215"></script>
+<script src="app.js?v=2.3.9-rest-controls-20261215"></script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'}).catch(()=>{}));}</script>
 
 
